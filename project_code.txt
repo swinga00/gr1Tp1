@@ -1,0 +1,1597 @@
+
+
+========================================
+ FILE: src/main/java/ma/isga/gr1tp1/dao/AuteurDAO.java 
+========================================
+package ma.isga.gr1tp1.dao;
+
+import ma.isga.gr1tp1.beans.Auteur;
+import ma.isga.gr1tp1.util.DatabaseConnection;
+
+import java.sql.*;
+import java.util.ArrayList;
+import java.util.List;
+
+public class AuteurDAO {
+    
+    public List<Auteur> getAllAuteurs() {
+        List<Auteur> auteurs = new ArrayList<>();
+        String sql = "SELECT * FROM AUTEUR ORDER BY nom, prenom";
+        
+        try (Connection conn = DatabaseConnection.getConnection();
+             PreparedStatement stmt = conn.prepareStatement(sql);
+             ResultSet rs = stmt.executeQuery()) {
+            
+            while (rs.next()) {
+                Auteur auteur = extractAuteurFromResultSet(rs);
+                auteurs.add(auteur);
+            }
+        } catch (SQLException e) {
+            e.printStackTrace();
+        }
+        
+        return auteurs;
+    }
+    
+    public Auteur getAuteurById(int matricule) {
+        String sql = "SELECT * FROM AUTEUR WHERE matricule = ?";
+        
+        try (Connection conn = DatabaseConnection.getConnection();
+             PreparedStatement stmt = conn.prepareStatement(sql)) {
+            
+            stmt.setInt(1, matricule);
+            ResultSet rs = stmt.executeQuery();
+            
+            if (rs.next()) {
+                return extractAuteurFromResultSet(rs);
+            }
+        } catch (SQLException e) {
+            e.printStackTrace();
+        }
+        
+        return null;
+    }
+    
+    public boolean addAuteur(Auteur auteur) {
+        String sql = "INSERT INTO AUTEUR (nom, prenom, genre) VALUES (?, ?, ?)";
+        
+        try (Connection conn = DatabaseConnection.getConnection();
+             PreparedStatement stmt = conn.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
+            
+            stmt.setString(1, auteur.getNom());
+            stmt.setString(2, auteur.getPrenom());
+            stmt.setString(3, auteur.getGenre());
+            
+            int affectedRows = stmt.executeUpdate();
+            
+            if (affectedRows > 0) {
+                ResultSet generatedKeys = stmt.getGeneratedKeys();
+                if (generatedKeys.next()) {
+                    auteur.setMatricule(generatedKeys.getInt(1));
+                }
+                return true;
+            }
+        } catch (SQLException e) {
+            e.printStackTrace();
+        }
+        
+        return false;
+    }
+    
+    public boolean updateAuteur(Auteur auteur) {
+        String sql = "UPDATE AUTEUR SET nom = ?, prenom = ?, genre = ? WHERE matricule = ?";
+        
+        try (Connection conn = DatabaseConnection.getConnection();
+             PreparedStatement stmt = conn.prepareStatement(sql)) {
+            
+            stmt.setString(1, auteur.getNom());
+            stmt.setString(2, auteur.getPrenom());
+            stmt.setString(3, auteur.getGenre());
+            stmt.setInt(4, auteur.getMatricule());
+            
+            return stmt.executeUpdate() > 0;
+        } catch (SQLException e) {
+            e.printStackTrace();
+        }
+        
+        return false;
+    }
+    
+    public boolean deleteAuteur(int matricule) {
+        String sql = "DELETE FROM AUTEUR WHERE matricule = ?";
+        
+        try (Connection conn = DatabaseConnection.getConnection();
+             PreparedStatement stmt = conn.prepareStatement(sql)) {
+            
+            stmt.setInt(1, matricule);
+            return stmt.executeUpdate() > 0;
+        } catch (SQLException e) {
+            e.printStackTrace();
+        }
+        
+        return false;
+    }
+    
+    private Auteur extractAuteurFromResultSet(ResultSet rs) throws SQLException {
+        Auteur auteur = new Auteur();
+        auteur.setMatricule(rs.getInt("matricule"));
+        auteur.setNom(rs.getString("nom"));
+        auteur.setPrenom(rs.getString("prenom"));
+        auteur.setGenre(rs.getString("genre"));
+        return auteur;
+    }
+}
+
+========================================
+ FILE: src/main/java/ma/isga/gr1tp1/dao/LivreDAO.java 
+========================================
+package ma.isga.gr1tp1.dao;
+
+import ma.isga.gr1tp1.beans.Livre;
+import ma.isga.gr1tp1.beans.Auteur;
+import ma.isga.gr1tp1.util.DatabaseConnection;
+
+import java.sql.*;
+import java.util.ArrayList;
+import java.util.List;
+
+public class LivreDAO {
+    private AuteurDAO auteurDAO = new AuteurDAO();
+    
+    public List<Livre> getAllLivres() {
+        List<Livre> livres = new ArrayList<>();
+        String sql = "SELECT * FROM LIVRE ORDER BY titre";
+        
+        try (Connection conn = DatabaseConnection.getConnection();
+             PreparedStatement stmt = conn.prepareStatement(sql);
+             ResultSet rs = stmt.executeQuery()) {
+            
+            while (rs.next()) {
+                Livre livre = extractLivreFromResultSet(rs);
+                livres.add(livre);
+            }
+        } catch (SQLException e) {
+            e.printStackTrace();
+        }
+        
+        return livres;
+    }
+    
+    public Livre getLivreById(int isbn) {
+        String sql = "SELECT * FROM LIVRE WHERE ISBN = ?";
+        
+        try (Connection conn = DatabaseConnection.getConnection();
+             PreparedStatement stmt = conn.prepareStatement(sql)) {
+            
+            stmt.setInt(1, isbn);
+            ResultSet rs = stmt.executeQuery();
+            
+            if (rs.next()) {
+                return extractLivreFromResultSet(rs);
+            }
+        } catch (SQLException e) {
+            e.printStackTrace();
+        }
+        
+        return null;
+    }
+    
+    public List<Livre> searchLivres(String searchType, String searchValue) {
+        List<Livre> livres = new ArrayList<>();
+        String sql = "";
+        
+        switch (searchType) {
+            case "titre":
+                sql = "SELECT * FROM LIVRE WHERE titre LIKE ? ORDER BY titre";
+                break;
+            case "auteur":
+                sql = "SELECT L.* FROM LIVRE L JOIN AUTEUR A ON L.matricule = A.matricule " +
+                      "WHERE CONCAT(A.prenom, ' ', A.nom) LIKE ? ORDER BY L.titre";
+                break;
+            case "date":
+                sql = "SELECT * FROM LIVRE WHERE date_edition = ? ORDER BY titre";
+                break;
+            default:
+                return getAllLivres();
+        }
+        
+        try (Connection conn = DatabaseConnection.getConnection();
+             PreparedStatement stmt = conn.prepareStatement(sql)) {
+            
+            if ("date".equals(searchType)) {
+                stmt.setString(1, searchValue);
+            } else {
+                stmt.setString(1, "%" + searchValue + "%");
+            }
+            
+            ResultSet rs = stmt.executeQuery();
+            
+            while (rs.next()) {
+                Livre livre = extractLivreFromResultSet(rs);
+                livres.add(livre);
+            }
+        } catch (SQLException e) {
+            e.printStackTrace();
+        }
+        
+        return livres;
+    }
+    
+    public boolean addLivre(Livre livre) {
+        String sql = "INSERT INTO LIVRE (titre, description, date_edition, editeur, matricule) VALUES (?, ?, ?, ?, ?)";
+        
+        try (Connection conn = DatabaseConnection.getConnection();
+             PreparedStatement stmt = conn.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
+            
+            stmt.setString(1, livre.getTitre());
+            stmt.setString(2, livre.getDescription());
+            stmt.setDate(3, new java.sql.Date(livre.getDateEdition().getTime()));
+            stmt.setString(4, livre.getEditeur());
+            stmt.setInt(5, livre.getMatricule());
+            
+            int affectedRows = stmt.executeUpdate();
+            
+            if (affectedRows > 0) {
+                ResultSet generatedKeys = stmt.getGeneratedKeys();
+                if (generatedKeys.next()) {
+                    livre.setIsbn(generatedKeys.getInt(1));
+                }
+                return true;
+            }
+        } catch (SQLException e) {
+            e.printStackTrace();
+        }
+        
+        return false;
+    }
+    
+    public boolean updateLivre(Livre livre) {
+        String sql = "UPDATE LIVRE SET titre = ?, description = ?, date_edition = ?, editeur = ?, matricule = ? WHERE ISBN = ?";
+        
+        try (Connection conn = DatabaseConnection.getConnection();
+             PreparedStatement stmt = conn.prepareStatement(sql)) {
+            
+            stmt.setString(1, livre.getTitre());
+            stmt.setString(2, livre.getDescription());
+            stmt.setDate(3, new java.sql.Date(livre.getDateEdition().getTime()));
+            stmt.setString(4, livre.getEditeur());
+            stmt.setInt(5, livre.getMatricule());
+            stmt.setInt(6, livre.getIsbn());
+            
+            return stmt.executeUpdate() > 0;
+        } catch (SQLException e) {
+            e.printStackTrace();
+        }
+        
+        return false;
+    }
+    
+    public boolean deleteLivre(int isbn) {
+        String sql = "DELETE FROM LIVRE WHERE ISBN = ?";
+        
+        try (Connection conn = DatabaseConnection.getConnection();
+             PreparedStatement stmt = conn.prepareStatement(sql)) {
+            
+            stmt.setInt(1, isbn);
+            return stmt.executeUpdate() > 0;
+        } catch (SQLException e) {
+            e.printStackTrace();
+        }
+        
+        return false;
+    }
+    
+    private Livre extractLivreFromResultSet(ResultSet rs) throws SQLException {
+        Livre livre = new Livre();
+        livre.setIsbn(rs.getInt("ISBN"));
+        livre.setTitre(rs.getString("titre"));
+        livre.setDescription(rs.getString("description"));
+        livre.setDateEdition(rs.getDate("date_edition"));
+        livre.setEditeur(rs.getString("editeur"));
+        livre.setMatricule(rs.getInt("matricule"));
+        
+        // Load author information
+        Auteur auteur = auteurDAO.getAuteurById(livre.getMatricule());
+        livre.setAuteur(auteur);
+        
+        return livre;
+    }
+}
+
+========================================
+ FILE: src/main/java/ma/isga/gr1tp1/dao/UserDAO.java 
+========================================
+package ma.isga.gr1tp1.dao;
+
+import ma.isga.gr1tp1.beans.User;
+import ma.isga.gr1tp1.util.DatabaseConnection;
+
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+
+public class UserDAO {
+    
+    public User authenticate(String login, String password) {
+        String sql = "SELECT * FROM user WHERE login = ? AND password = ?";
+        
+        try (Connection conn = DatabaseConnection.getConnection();
+             PreparedStatement stmt = conn.prepareStatement(sql)) {
+            
+            stmt.setString(1, login);
+            stmt.setString(2, password);
+            
+            ResultSet rs = stmt.executeQuery();
+            
+            if (rs.next()) {
+                User user = new User();
+                user.setId(rs.getInt("id"));
+                user.setLogin(rs.getString("login"));
+                user.setPassword(rs.getString("password"));
+                user.setRole(rs.getString("role"));
+                return user;
+            }
+        } catch (SQLException e) {
+            e.printStackTrace();
+        }
+        
+        return null;
+    }
+    
+    public boolean isValidEmail(String email) {
+        String regex = "^[A-Za-z0-9+_.-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$";
+        return email != null && email.matches(regex);
+    }
+}
+
+========================================
+ FILE: src/main/java/ma/isga/gr1tp1/util/DatabaseConnection.java 
+========================================
+package ma.isga.gr1tp1.util;
+
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.SQLException;
+
+public class DatabaseConnection {
+    private static final String URL = "jdbc:mysql://localhost:3306/gr1Tp1Db?useSSL=false&serverTimezone=UTC";
+    private static final String USER = "root";
+    private static final String PASSWORD = "root";
+    
+    static {
+        try {
+            Class.forName("com.mysql.cj.jdbc.Driver");
+        } catch (ClassNotFoundException e) {
+            throw new RuntimeException("MySQL JDBC Driver not found", e);
+        }
+    }
+    
+    public static Connection getConnection() throws SQLException {
+        return DriverManager.getConnection(URL, USER, PASSWORD);
+    }
+    
+    public static void closeConnection(Connection conn) {
+        if (conn != null) {
+            try {
+                conn.close();
+            } catch (SQLException e) {
+                e.printStackTrace();
+            }
+        }
+    }
+}
+
+========================================
+ FILE: src/main/java/ma/isga/gr1tp1/servlets/LoginServlet.java 
+========================================
+package ma.isga.gr1tp1.servlets;
+
+import jakarta.servlet.ServletException;
+import jakarta.servlet.annotation.WebServlet;
+import jakarta.servlet.http.*;
+import ma.isga.gr1tp1.beans.User;
+import ma.isga.gr1tp1.dao.UserDAO;
+
+import java.io.IOException;
+
+@WebServlet(urlPatterns = {"/login", "/logout"})
+public class LoginServlet extends HttpServlet {
+    private UserDAO userDAO;
+    
+    @Override
+    public void init() throws ServletException {
+        userDAO = new UserDAO();
+    }
+    
+    @Override
+    protected void doGet(HttpServletRequest request, HttpServletResponse response)
+            throws ServletException, IOException {
+        
+        String path = request.getServletPath();
+        
+        if ("/logout".equals(path)) {
+            HttpSession session = request.getSession(false);
+            if (session != null) {
+                session.invalidate();
+            }
+            response.sendRedirect(request.getContextPath() + "/login");
+            return;
+        }
+        
+        // Forward to login page
+        request.getRequestDispatcher("/WEB-INF/views/login.jsp").forward(request, response);
+    }
+    
+    @Override
+    protected void doPost(HttpServletRequest request, HttpServletResponse response)
+            throws ServletException, IOException {
+        
+        String login = request.getParameter("login");
+        String password = request.getParameter("password");
+        
+        // Validate email format
+        if (!userDAO.isValidEmail(login)) {
+            request.setAttribute("error", "invalid_email");
+            request.getRequestDispatcher("/WEB-INF/views/login.jsp").forward(request, response);
+            return;
+        }
+        
+        // Authenticate user
+        User user = userDAO.authenticate(login, password);
+        
+        if (user != null) {
+            HttpSession session = request.getSession();
+            session.setAttribute("user", user);
+            response.sendRedirect(request.getContextPath() + "/livres");
+        } else {
+            request.setAttribute("error", "invalid_credentials");
+            request.getRequestDispatcher("/WEB-INF/views/login.jsp").forward(request, response);
+        }
+    }
+}
+
+========================================
+ FILE: src/main/java/ma/isga/gr1tp1/servlets/AuteurServlet.java 
+========================================
+package ma.isga.gr1tp1.servlets;
+
+import jakarta.servlet.ServletException;
+import jakarta.servlet.annotation.WebServlet;
+import jakarta.servlet.http.*;
+import ma.isga.gr1tp1.beans.Auteur;
+import ma.isga.gr1tp1.beans.User;
+import ma.isga.gr1tp1.dao.AuteurDAO;
+
+import java.io.IOException;
+import java.util.List;
+
+@WebServlet("/auteurs")
+public class AuteurServlet extends HttpServlet {
+    private AuteurDAO auteurDAO;
+    
+    @Override
+    public void init() throws ServletException {
+        auteurDAO = new AuteurDAO();
+    }
+    
+    @Override
+    protected void doGet(HttpServletRequest request, HttpServletResponse response)
+            throws ServletException, IOException {
+        
+        List<Auteur> auteurs = auteurDAO.getAllAuteurs();
+        request.setAttribute("auteurs", auteurs);
+        request.getRequestDispatcher("/WEB-INF/views/auteurs.jsp").forward(request, response);
+    }
+    
+    @Override
+    protected void doPost(HttpServletRequest request, HttpServletResponse response)
+            throws ServletException, IOException {
+        
+        HttpSession session = request.getSession(false);
+        User user = (User) session.getAttribute("user");
+        
+        if (user == null || !user.isAdmin()) {
+            response.sendError(HttpServletResponse.SC_FORBIDDEN);
+            return;
+        }
+        
+        String action = request.getParameter("action");
+        
+        try {
+            switch (action) {
+                case "add":
+                    addAuteur(request);
+                    break;
+                case "update":
+                    updateAuteur(request);
+                    break;
+                case "delete":
+                    deleteAuteur(request);
+                    break;
+            }
+            response.sendRedirect(request.getContextPath() + "/auteurs");
+        } catch (Exception e) {
+            e.printStackTrace();
+            request.setAttribute("error", e.getMessage());
+            doGet(request, response);
+        }
+    }
+    
+    private void addAuteur(HttpServletRequest request) {
+        Auteur auteur = new Auteur();
+        auteur.setNom(request.getParameter("nom"));
+        auteur.setPrenom(request.getParameter("prenom"));
+        auteur.setGenre(request.getParameter("genre"));
+        
+        auteurDAO.addAuteur(auteur);
+    }
+    
+    private void updateAuteur(HttpServletRequest request) {
+        Auteur auteur = new Auteur();
+        auteur.setMatricule(Integer.parseInt(request.getParameter("matricule")));
+        auteur.setNom(request.getParameter("nom"));
+        auteur.setPrenom(request.getParameter("prenom"));
+        auteur.setGenre(request.getParameter("genre"));
+        
+        auteurDAO.updateAuteur(auteur);
+    }
+    
+    private void deleteAuteur(HttpServletRequest request) {
+        int matricule = Integer.parseInt(request.getParameter("matricule"));
+        auteurDAO.deleteAuteur(matricule);
+    }
+}
+
+========================================
+ FILE: src/main/java/ma/isga/gr1tp1/servlets/LivreServlet.java 
+========================================
+package ma.isga.gr1tp1.servlets;
+
+import jakarta.servlet.ServletException;
+import jakarta.servlet.annotation.WebServlet;
+import jakarta.servlet.http.*;
+import ma.isga.gr1tp1.beans.Livre;
+import ma.isga.gr1tp1.beans.Auteur;
+import ma.isga.gr1tp1.beans.User;
+import ma.isga.gr1tp1.dao.LivreDAO;
+import ma.isga.gr1tp1.dao.AuteurDAO;
+
+import java.io.IOException;
+import java.text.ParseException;
+import java.text.SimpleDateFormat;
+import java.util.Date;
+import java.util.List;
+
+@WebServlet("/livres")
+public class LivreServlet extends HttpServlet {
+    private LivreDAO livreDAO;
+    private AuteurDAO auteurDAO;
+    
+    @Override
+    public void init() throws ServletException {
+        livreDAO = new LivreDAO();
+        auteurDAO = new AuteurDAO();
+    }
+    
+    @Override
+    protected void doGet(HttpServletRequest request, HttpServletResponse response)
+            throws ServletException, IOException {
+        
+        String searchType = request.getParameter("searchType");
+        String searchValue = request.getParameter("searchValue");
+        
+        List<Livre> livres;
+        
+        if (searchType != null && searchValue != null && !searchValue.trim().isEmpty()) {
+            livres = livreDAO.searchLivres(searchType, searchValue);
+        } else {
+            livres = livreDAO.getAllLivres();
+        }
+        
+        List<Auteur> auteurs = auteurDAO.getAllAuteurs();
+        
+        request.setAttribute("livres", livres);
+        request.setAttribute("auteurs", auteurs);
+        request.getRequestDispatcher("/WEB-INF/views/livres.jsp").forward(request, response);
+    }
+    
+    @Override
+    protected void doPost(HttpServletRequest request, HttpServletResponse response)
+            throws ServletException, IOException {
+        
+        HttpSession session = request.getSession(false);
+        User user = (User) session.getAttribute("user");
+        
+        if (user == null || !user.isAdmin()) {
+            response.sendError(HttpServletResponse.SC_FORBIDDEN);
+            return;
+        }
+        
+        String action = request.getParameter("action");
+        
+        try {
+            switch (action) {
+                case "add":
+                    addLivre(request);
+                    break;
+                case "update":
+                    updateLivre(request);
+                    break;
+                case "delete":
+                    deleteLivre(request);
+                    break;
+            }
+            response.sendRedirect(request.getContextPath() + "/livres");
+        } catch (Exception e) {
+            e.printStackTrace();
+            request.setAttribute("error", e.getMessage());
+            doGet(request, response);
+        }
+    }
+    
+    private void addLivre(HttpServletRequest request) throws ParseException {
+        Livre livre = new Livre();
+        livre.setTitre(request.getParameter("titre"));
+        livre.setDescription(request.getParameter("description"));
+        
+        SimpleDateFormat sdf = new SimpleDateFormat("yyyy-MM-dd");
+        Date dateEdition = sdf.parse(request.getParameter("dateEdition"));
+        livre.setDateEdition(dateEdition);
+        
+        livre.setEditeur(request.getParameter("editeur"));
+        livre.setMatricule(Integer.parseInt(request.getParameter("matricule")));
+        
+        livreDAO.addLivre(livre);
+    }
+    
+    private void updateLivre(HttpServletRequest request) throws ParseException {
+        Livre livre = new Livre();
+        livre.setIsbn(Integer.parseInt(request.getParameter("isbn")));
+        livre.setTitre(request.getParameter("titre"));
+        livre.setDescription(request.getParameter("description"));
+        
+        SimpleDateFormat sdf = new SimpleDateFormat("yyyy-MM-dd");
+        Date dateEdition = sdf.parse(request.getParameter("dateEdition"));
+        livre.setDateEdition(dateEdition);
+        
+        livre.setEditeur(request.getParameter("editeur"));
+        livre.setMatricule(Integer.parseInt(request.getParameter("matricule")));
+        
+        livreDAO.updateLivre(livre);
+    }
+    
+    private void deleteLivre(HttpServletRequest request) {
+        int isbn = Integer.parseInt(request.getParameter("isbn"));
+        livreDAO.deleteLivre(isbn);
+    }
+}
+
+========================================
+ FILE: src/main/java/ma/isga/gr1tp1/beans/Livre.java 
+========================================
+package ma.isga.gr1tp1.beans;
+
+import java.io.Serializable;
+import java.util.Date;
+
+public class Livre implements Serializable {
+    private static final long serialVersionUID = 1L;
+    
+    private int isbn;
+    private String titre;
+    private String description;
+    private Date dateEdition;
+    private String editeur;
+    private int matricule;
+    private Auteur auteur;
+    
+    public Livre() {
+    }
+    
+    public Livre(int isbn, String titre, String description, Date dateEdition, 
+                 String editeur, int matricule) {
+        this.isbn = isbn;
+        this.titre = titre;
+        this.description = description;
+        this.dateEdition = dateEdition;
+        this.editeur = editeur;
+        this.matricule = matricule;
+    }
+    
+    // Getters and Setters
+    public int getIsbn() {
+        return isbn;
+    }
+    
+    public void setIsbn(int isbn) {
+        this.isbn = isbn;
+    }
+    
+    public String getTitre() {
+        return titre;
+    }
+    
+    public void setTitre(String titre) {
+        this.titre = titre;
+    }
+    
+    public String getDescription() {
+        return description;
+    }
+    
+    public void setDescription(String description) {
+        this.description = description;
+    }
+    
+    public Date getDateEdition() {
+        return dateEdition;
+    }
+    
+    public void setDateEdition(Date dateEdition) {
+        this.dateEdition = dateEdition;
+    }
+    
+    public String getEditeur() {
+        return editeur;
+    }
+    
+    public void setEditeur(String editeur) {
+        this.editeur = editeur;
+    }
+    
+    public int getMatricule() {
+        return matricule;
+    }
+    
+    public void setMatricule(int matricule) {
+        this.matricule = matricule;
+    }
+    
+    public Auteur getAuteur() {
+        return auteur;
+    }
+    
+    public void setAuteur(Auteur auteur) {
+        this.auteur = auteur;
+    }
+    
+    @Override
+    public String toString() {
+        return "Livre{" +
+                "isbn=" + isbn +
+                ", titre='" + titre + '\'' +
+                ", description='" + description + '\'' +
+                ", dateEdition=" + dateEdition +
+                ", editeur='" + editeur + '\'' +
+                ", matricule=" + matricule +
+                '}';
+    }
+}
+
+========================================
+ FILE: src/main/java/ma/isga/gr1tp1/beans/Auteur.java 
+========================================
+package ma.isga.gr1tp1.beans;
+
+import java.io.Serializable;
+
+public class Auteur implements Serializable {
+    private static final long serialVersionUID = 1L;
+    
+    private int matricule;
+    private String nom;
+    private String prenom;
+    private String genre;
+    
+    public Auteur() {
+    }
+    
+    public Auteur(int matricule, String nom, String prenom, String genre) {
+        this.matricule = matricule;
+        this.nom = nom;
+        this.prenom = prenom;
+        this.genre = genre;
+    }
+    
+    // Getters and Setters
+    public int getMatricule() {
+        return matricule;
+    }
+    
+    public void setMatricule(int matricule) {
+        this.matricule = matricule;
+    }
+    
+    public String getNom() {
+        return nom;
+    }
+    
+    public void setNom(String nom) {
+        this.nom = nom;
+    }
+    
+    public String getPrenom() {
+        return prenom;
+    }
+    
+    public void setPrenom(String prenom) {
+        this.prenom = prenom;
+    }
+    
+    public String getGenre() {
+        return genre;
+    }
+    
+    public void setGenre(String genre) {
+        this.genre = genre;
+    }
+    
+    public String getNomComplet() {
+        return prenom + " " + nom;
+    }
+    
+    @Override
+    public String toString() {
+        return "Auteur{" +
+                "matricule=" + matricule +
+                ", nom='" + nom + '\'' +
+                ", prenom='" + prenom + '\'' +
+                ", genre='" + genre + '\'' +
+                '}';
+    }
+}
+
+========================================
+ FILE: src/main/java/ma/isga/gr1tp1/beans/User.java 
+========================================
+package ma.isga.gr1tp1.beans;
+
+import java.io.Serializable;
+
+public class User implements Serializable {
+    private static final long serialVersionUID = 1L;
+    
+    private int id;
+    private String login;
+    private String password;
+    private String role;
+    
+    public User() {
+    }
+    
+    public User(int id, String login, String password, String role) {
+        this.id = id;
+        this.login = login;
+        this.password = password;
+        this.role = role;
+    }
+    
+    // Getters and Setters
+    public int getId() {
+        return id;
+    }
+    
+    public void setId(int id) {
+        this.id = id;
+    }
+    
+    public String getLogin() {
+        return login;
+    }
+    
+    public void setLogin(String login) {
+        this.login = login;
+    }
+    
+    public String getPassword() {
+        return password;
+    }
+    
+    public void setPassword(String password) {
+        this.password = password;
+    }
+    
+    public String getRole() {
+        return role;
+    }
+    
+    public void setRole(String role) {
+        this.role = role;
+    }
+    
+    public boolean isAdmin() {
+        return "Admin".equals(this.role);
+    }
+    
+    @Override
+    public String toString() {
+        return "User{" +
+                "id=" + id +
+                ", login='" + login + '\'' +
+                ", role='" + role + '\'' +
+                '}';
+    }
+}
+
+========================================
+ FILE: src/main/java/ma/isga/gr1tp1/filters/AuthenticationFilter.java 
+========================================
+package ma.isga.gr1tp1.filters;
+
+import jakarta.servlet.*;
+import jakarta.servlet.annotation.WebFilter;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import jakarta.servlet.http.HttpSession;
+import java.io.IOException;
+
+@WebFilter("/*")
+public class AuthenticationFilter implements Filter {
+    public void doFilter(ServletRequest request, ServletResponse response, FilterChain chain) throws IOException, ServletException {
+        HttpServletRequest req = (HttpServletRequest) request;
+        HttpServletResponse res = (HttpServletResponse) response;
+        HttpSession session = req.getSession();
+        String path = req.getServletPath();
+
+        // Laisse passer les ressources de login et les fichiers statiques (css, js)
+        if (path.contains("LoginServlet") || path.endsWith(".css") || path.endsWith(".js") || path.endsWith("login.jsp")) {
+            chain.doFilter(request, response);
+            return;
+        }
+
+        // Si l'utilisateur n'est pas connecté, redirection vers le Login
+        if (session.getAttribute("user") == null) {
+            res.sendRedirect(req.getContextPath() + "/LoginServlet");
+        } else {
+            chain.doFilter(request, response);
+        }
+    }
+}
+
+========================================
+ FILE: src/main/resources/messages_fr.properties 
+========================================
+# Login Page
+login.title=Connexion
+login.email=Email
+login.password=Mot de passe
+login.submit=Se connecter
+login.error.invalid_email=Format d'email invalide
+login.error.invalid_credentials=Email ou mot de passe incorrect
+
+# Navigation
+nav.books=Livres
+nav.authors=Auteurs
+nav.logout=Déconnexion
+nav.welcome=Bienvenue
+
+# Books Page
+books.title=Gestion des Livres
+books.search=Rechercher
+books.search.type=Type de recherche
+books.search.value=Valeur
+books.search.all=Tous
+books.search.by_title=Par titre
+books.search.by_author=Par auteur
+books.search.by_date=Par date
+books.add=Ajouter un livre
+books.edit=Modifier
+books.delete=Supprimer
+books.isbn=ISBN
+books.book_title=Titre
+books.description=Description
+books.edition_date=Date d'édition
+books.publisher=Éditeur
+books.author=Auteur
+books.actions=Actions
+books.no_books=Aucun livre trouvé
+
+# Authors Page
+authors.title=Gestion des Auteurs
+authors.add=Ajouter un auteur
+authors.edit=Modifier
+authors.delete=Supprimer
+authors.matricule=Matricule
+authors.lastname=Nom
+authors.firstname=Prénom
+authors.gender=Genre
+authors.actions=Actions
+authors.no_authors=Aucun auteur trouvé
+
+# Gender
+gender.male=Masculin
+gender.female=Féminin
+
+# Publisher
+publisher.eni=ENI
+publisher.dunod=DUNOD
+publisher.first=FIRST
+
+# Common
+common.save=Enregistrer
+common.cancel=Annuler
+common.confirm_delete=Êtes-vous sûr de vouloir supprimer?
+common.close=Fermer
+
+========================================
+ FILE: src/main/resources/messages_en.properties 
+========================================
+# Login Page
+login.title=Login
+login.email=Email
+login.password=Password
+login.submit=Sign In
+login.error.invalid_email=Invalid email format
+login.error.invalid_credentials=Invalid email or password
+
+# Navigation
+nav.books=Books
+nav.authors=Authors
+nav.logout=Logout
+nav.welcome=Welcome
+
+# Books Page
+books.title=Book Management
+books.search=Search
+books.search.type=Search type
+books.search.value=Value
+books.search.all=All
+books.search.by_title=By title
+books.search.by_author=By author
+books.search.by_date=By date
+books.add=Add Book
+books.edit=Edit
+books.delete=Delete
+books.isbn=ISBN
+books.book_title=Title
+books.description=Description
+books.edition_date=Edition Date
+books.publisher=Publisher
+books.author=Author
+books.actions=Actions
+books.no_books=No books found
+
+# Authors Page
+authors.title=Author Management
+authors.add=Add Author
+authors.edit=Edit
+authors.delete=Delete
+authors.matricule=ID
+authors.lastname=Last Name
+authors.firstname=First Name
+authors.gender=Gender
+authors.actions=Actions
+authors.no_authors=No authors found
+
+# Gender
+gender.male=Male
+gender.female=Female
+
+# Publisher
+publisher.eni=ENI
+publisher.dunod=DUNOD
+publisher.first=FIRST
+
+# Common
+common.save=Save
+common.cancel=Cancel
+common.confirm_delete=Are you sure you want to delete?
+common.close=Close
+
+========================================
+ FILE: src/main/webapp/WEB-INF/views/login.jsp 
+========================================
+<%@ page language="java" contentType="text/html; charset=UTF-8" pageEncoding="UTF-8"%>
+<%@ taglib prefix="c" uri="jakarta.tags.core" %>
+<%@ taglib prefix="fmt" uri="jakarta.tags.fmt" %>
+
+<c:set var="language" value="${not empty param.language ? param.language : not empty language ? language : pageContext.request.locale}" scope="session" />
+<fmt:setLocale value="${language}" />
+<fmt:setBundle basename="messages" />
+
+<!DOCTYPE html>
+<html lang="${language}">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title><fmt:message key="login.title" /></title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+</head>
+<body class="bg-light">
+    <div class="container">
+        <div class="row justify-content-center mt-5">
+            <div class="col-md-6 col-lg-4">
+                <div class="card shadow">
+                    <div class="card-body">
+                        <h3 class="card-title text-center mb-4"><fmt:message key="login.title" /></h3>
+                        
+                        <div class="mb-3">
+                            <label class="form-label">Language / Langue:</label>
+                            <select class="form-select" onchange="location.href='?language=' + this.value;">
+                                <option value="en" ${language == 'en' ? 'selected' : ''}>English</option>
+                                <option value="fr" ${language == 'fr' ? 'selected' : ''}>Français</option>
+                            </select>
+                        </div>
+                        
+                        <c:if test="${not empty error}">
+                            <div class="alert alert-danger" role="alert">
+                                <fmt:message key="login.error.${error}" />
+                            </div>
+                        </c:if>
+                        
+                        <form method="post" action="${pageContext.request.contextPath}/login">
+                            <div class="mb-3">
+                                <label for="login" class="form-label"><fmt:message key="login.email" /></label>
+                                <input type="email" class="form-control" id="login" name="login" required>
+                            </div>
+                            
+                            <div class="mb-3">
+                                <label for="password" class="form-label"><fmt:message key="login.password" /></label>
+                                <input type="password" class="form-control" id="password" name="password" required>
+                            </div>
+                            
+                            <div class="d-grid">
+                                <button type="submit" class="btn btn-primary"><fmt:message key="login.submit" /></button>
+                            </div>
+                        </form>
+                        
+                        <div class="mt-3 text-muted small">
+                            <p>Demo accounts:</p>
+                            <p>Admin: admin@isga.ma / admin123</p>
+                            <p>Visiteur: visiteur@isga.ma / visiteur123</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</body>
+</html>
+
+========================================
+ FILE: src/main/webapp/WEB-INF/views/livres.jsp 
+========================================
+<%@ page language="java" contentType="text/html; charset=UTF-8" pageEncoding="UTF-8"%>
+<%@ taglib prefix="c" uri="jakarta.tags.core" %>
+<%@ taglib prefix="fmt" uri="jakarta.tags.fmt" %>
+
+<fmt:setLocale value="${sessionScope.language}" />
+<fmt:setBundle basename="messages" />
+
+<!DOCTYPE html>
+<html lang="${sessionScope.language}">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title><fmt:message key="books.title" /></title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+</head>
+<body>
+    <nav class="navbar navbar-expand-lg navbar-dark bg-primary">
+        <div class="container-fluid">
+            <a class="navbar-brand" href="#"><fmt:message key="books.title" /></a>
+            <div class="navbar-nav ms-auto">
+                <span class="navbar-text me-3"><fmt:message key="nav.welcome" />, ${sessionScope.user.login}</span>
+                <a class="nav-link" href="${pageContext.request.contextPath}/livres"><fmt:message key="nav.books" /></a>
+                <c:if test="${sessionScope.user.admin}">
+                    <a class="nav-link" href="${pageContext.request.contextPath}/auteurs"><fmt:message key="nav.authors" /></a>
+                </c:if>
+                <a class="nav-link" href="${pageContext.request.contextPath}/logout"><fmt:message key="nav.logout" /></a>
+            </div>
+        </div>
+    </nav>
+    
+    <div class="container mt-4">
+        <h2><fmt:message key="books.title" /></h2>
+        
+        <!-- Search Form -->
+        <div class="card mb-4">
+            <div class="card-body">
+                <form method="get" action="${pageContext.request.contextPath}/livres" class="row g-3">
+                    <div class="col-md-4">
+                        <label for="searchType" class="form-label"><fmt:message key="books.search.type" /></label>
+                        <select class="form-select" id="searchType" name="searchType">
+                            <option value="titre"><fmt:message key="books.search.by_title" /></option>
+                            <option value="auteur"><fmt:message key="books.search.by_author" /></option>
+                            <option value="date"><fmt:message key="books.search.by_date" /></option>
+                        </select>
+                    </div>
+                    <div class="col-md-6">
+                        <label for="searchValue" class="form-label"><fmt:message key="books.search.value" /></label>
+                        <input type="text" class="form-control" id="searchValue" name="searchValue">
+                    </div>
+                    <div class="col-md-2 d-flex align-items-end">
+                        <button type="submit" class="btn btn-primary w-100"><fmt:message key="books.search" /></button>
+                    </div>
+                </form>
+            </div>
+        </div>
+        
+        <!-- Add Book Button (Admin only) -->
+        <c:if test="${sessionScope.user.admin}">
+            <button class="btn btn-success mb-3" data-bs-toggle="modal" data-bs-target="#addBookModal">
+                <fmt:message key="books.add" />
+            </button>
+        </c:if>
+        
+        <!-- Books Table -->
+        <div class="table-responsive">
+            <table class="table table-striped table-hover">
+                <thead class="table-dark">
+                    <tr>
+                        <th><fmt:message key="books.isbn" /></th>
+                        <th><fmt:message key="books.book_title" /></th>
+                        <th><fmt:message key="books.description" /></th>
+                        <th><fmt:message key="books.edition_date" /></th>
+                        <th><fmt:message key="books.publisher" /></th>
+                        <th><fmt:message key="books.author" /></th>
+                        <c:if test="${sessionScope.user.admin}">
+                            <th><fmt:message key="books.actions" /></th>
+                        </c:if>
+                    </tr>
+                </thead>
+                <tbody>
+                    <c:choose>
+                        <c:when test="${not empty livres}">
+                            <c:forEach var="livre" items="${livres}">
+                                <tr>
+                                    <td>${livre.isbn}</td>
+                                    <td>${livre.titre}</td>
+                                    <td>${livre.description}</td>
+                                    <td><fmt:formatDate value="${livre.dateEdition}" pattern="yyyy-MM-dd" /></td>
+                                    <td>${livre.editeur}</td>
+                                    <td>${livre.auteur.nomComplet}</td>
+                                    <c:if test="${sessionScope.user.admin}">
+                                        <td>
+                                            <button class="btn btn-sm btn-warning" onclick="editBook(${livre.isbn}, '${livre.titre}', '${livre.description}', '<fmt:formatDate value="${livre.dateEdition}" pattern="yyyy-MM-dd" />', '${livre.editeur}', ${livre.matricule})">
+                                                <fmt:message key="books.edit" />
+                                            </button>
+                                            <form method="post" action="${pageContext.request.contextPath}/livres" style="display:inline;">
+                                                <input type="hidden" name="action" value="delete">
+                                                <input type="hidden" name="isbn" value="${livre.isbn}">
+                                                <button type="submit" class="btn btn-sm btn-danger" onclick="return confirm('<fmt:message key="common.confirm_delete" />')">
+                                                    <fmt:message key="books.delete" />
+                                                </button>
+                                            </form>
+                                        </td>
+                                    </c:if>
+                                </tr>
+                            </c:forEach>
+                        </c:when>
+                        <c:otherwise>
+                            <tr>
+                                <td colspan="7" class="text-center"><fmt:message key="books.no_books" /></td>
+                            </tr>
+                        </c:otherwise>
+                    </c:choose>
+                </tbody>
+            </table>
+        </div>
+    </div>
+    
+    <!-- Add Book Modal -->
+    <c:if test="${sessionScope.user.admin}">
+        <div class="modal fade" id="addBookModal" tabindex="-1">
+            <div class="modal-dialog">
+                <div class="modal-content">
+                    <form method="post" action="${pageContext.request.contextPath}/livres">
+                        <div class="modal-header">
+                            <h5 class="modal-title"><fmt:message key="books.add" /></h5>
+                            <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                        </div>
+                        <div class="modal-body">
+                            <input type="hidden" name="action" value="add">
+                            <div class="mb-3">
+                                <label for="titre" class="form-label"><fmt:message key="books.book_title" /></label>
+                                <input type="text" class="form-control" id="titre" name="titre" required>
+                            </div>
+                            <div class="mb-3">
+                                <label for="description" class="form-label"><fmt:message key="books.description" /></label>
+                                <textarea class="form-control" id="description" name="description" rows="3"></textarea>
+                            </div>
+                            <div class="mb-3">
+                                <label for="dateEdition" class="form-label"><fmt:message key="books.edition_date" /></label>
+                                <input type="date" class="form-control" id="dateEdition" name="dateEdition" required>
+                            </div>
+                            <div class="mb-3">
+                                <label for="editeur" class="form-label"><fmt:message key="books.publisher" /></label>
+                                <select class="form-select" id="editeur" name="editeur" required>
+                                    <option value="ENI">ENI</option>
+                                    <option value="DUNOD">DUNOD</option>
+                                    <option value="FIRST">FIRST</option>
+                                </select>
+                            </div>
+                            <div class="mb-3">
+                                <label for="matricule" class="form-label"><fmt:message key="books.author" /></label>
+                                <select class="form-select" id="matricule" name="matricule" required>
+                                    <c:forEach var="auteur" items="${auteurs}">
+                                        <option value="${auteur.matricule}">${auteur.nomComplet}</option>
+                                    </c:forEach>
+                                </select>
+                            </div>
+                        </div>
+                        <div class="modal-footer">
+                            <button type="button" class="btn btn-secondary" data-bs-dismiss="modal"><fmt:message key="common.cancel" /></button>
+                            <button type="submit" class="btn btn-primary"><fmt:message key="common.save" /></button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+        
+        <!-- Edit Book Modal -->
+        <div class="modal fade" id="editBookModal" tabindex="-1">
+            <div class="modal-dialog">
+                <div class="modal-content">
+                    <form method="post" action="${pageContext.request.contextPath}/livres">
+                        <div class="modal-header">
+                            <h5 class="modal-title"><fmt:message key="books.edit" /></h5>
+                            <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                        </div>
+                        <div class="modal-body">
+                            <input type="hidden" name="action" value="update">
+                            <input type="hidden" id="editIsbn" name="isbn">
+                            <div class="mb-3">
+                                <label for="editTitre" class="form-label"><fmt:message key="books.book_title" /></label>
+                                <input type="text" class="form-control" id="editTitre" name="titre" required>
+                            </div>
+                            <div class="mb-3">
+                                <label for="editDescription" class="form-label"><fmt:message key="books.description" /></label>
+                                <textarea class="form-control" id="editDescription" name="description" rows="3"></textarea>
+                            </div>
+                            <div class="mb-3">
+                                <label for="editDateEdition" class="form-label"><fmt:message key="books.edition_date" /></label>
+                                <input type="date" class="form-control" id="editDateEdition" name="dateEdition" required>
+                            </div>
+                            <div class="mb-3">
+                                <label for="editEditeur" class="form-label"><fmt:message key="books.publisher" /></label>
+                                <select class="form-select" id="editEditeur" name="editeur" required>
+                                    <option value="ENI">ENI</option>
+                                    <option value="DUNOD">DUNOD</option>
+                                    <option value="FIRST">FIRST</option>
+                                </select>
+                            </div>
+                            <div class="mb-3">
+                                <label for="editMatricule" class="form-label"><fmt:message key="books.author" /></label>
+                                <select class="form-select" id="editMatricule" name="matricule" required>
+                                    <c:forEach var="auteur" items="${auteurs}">
+                                        <option value="${auteur.matricule}">${auteur.nomComplet}</option>
+                                    </c:forEach>
+                                </select>
+                            </div>
+                        </div>
+                        <div class="modal-footer">
+                            <button type="button" class="btn btn-secondary" data-bs-dismiss="modal"><fmt:message key="common.cancel" /></button>
+                            <button type="submit" class="btn btn-primary"><fmt:message key="common.save" /></button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </c:if>
+    
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+        function editBook(isbn, titre, description, dateEdition, editeur, matricule) {
+            document.getElementById('editIsbn').value = isbn;
+            document.getElementById('editTitre').value = titre;
+            document.getElementById('editDescription').value = description;
+            document.getElementById('editDateEdition').value = dateEdition;
+            document.getElementById('editEditeur').value = editeur;
+            document.getElementById('editMatricule').value = matricule;
+            new bootstrap.Modal(document.getElementById('editBookModal')).show();
+        }
+    </script>
+</body>
+</html>
+
+========================================
+ FILE: src/main/webapp/WEB-INF/views/auteurs.jsp 
+========================================
+<%@ page language="java" contentType="text/html; charset=UTF-8" pageEncoding="UTF-8"%>
+<%@ taglib prefix="c" uri="jakarta.tags.core" %>
+<%@ taglib prefix="fmt" uri="jakarta.tags.fmt" %>
+
+<fmt:setLocale value="${sessionScope.language}" />
+<fmt:setBundle basename="messages" />
+
+<!DOCTYPE html>
+<html lang="${sessionScope.language}">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title><fmt:message key="authors.title" /></title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+</head>
+<body>
+    <nav class="navbar navbar-expand-lg navbar-dark bg-primary">
+        <div class="container-fluid">
+            <a class="navbar-brand" href="#"><fmt:message key="authors.title" /></a>
+            <div class="navbar-nav ms-auto">
+                <span class="navbar-text me-3"><fmt:message key="nav.welcome" />, ${sessionScope.user.login}</span>
+                <a class="nav-link" href="${pageContext.request.contextPath}/livres"><fmt:message key="nav.books" /></a>
+                <c:if test="${sessionScope.user.admin}">
+                    <a class="nav-link" href="${pageContext.request.contextPath}/auteurs"><fmt:message key="nav.authors" /></a>
+                </c:if>
+                <a class="nav-link" href="${pageContext.request.contextPath}/logout"><fmt:message key="nav.logout" /></a>
+            </div>
+        </div>
+    </nav>
+    
+    <div class="container mt-4">
+        <h2><fmt:message key="authors.title" /></h2>
+        
+        <!-- Add Author Button -->
+        <button class="btn btn-success mb-3" data-bs-toggle="modal" data-bs-target="#addAuthorModal">
+            <fmt:message key="authors.add" />
+        </button>
+        
+        <!-- Authors Table -->
+        <div class="table-responsive">
+            <table class="table table-striped table-hover">
+                <thead class="table-dark">
+                    <tr>
+                        <th><fmt:message key="authors.matricule" /></th>
+                        <th><fmt:message key="authors.lastname" /></th>
+                        <th><fmt:message key="authors.firstname" /></th>
+                        <th><fmt:message key="authors.gender" /></th>
+                        <th><fmt:message key="authors.actions" /></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <c:choose>
+                        <c:when test="${not empty auteurs}">
+                            <c:forEach var="auteur" items="${auteurs}">
+                                <tr>
+                                    <td>${auteur.matricule}</td>
+                                    <td>${auteur.nom}</td>
+                                    <td>${auteur.prenom}</td>
+                                    <td>${auteur.genre}</td>
+                                    <td>
+                                        <button class="btn btn-sm btn-warning" onclick="editAuthor(${auteur.matricule}, '${auteur.nom}', '${auteur.prenom}', '${auteur.genre}')">
+                                            <fmt:message key="authors.edit" />
+                                        </button>
+                                        <form method="post" action="${pageContext.request.contextPath}/auteurs" style="display:inline;">
+                                            <input type="hidden" name="action" value="delete">
+                                            <input type="hidden" name="matricule" value="${auteur.matricule}">
+                                            <button type="submit" class="btn btn-sm btn-danger" onclick="return confirm('<fmt:message key="common.confirm_delete" />')">
+                                                <fmt:message key="authors.delete" />
+                                            </button>
+                                        </form>
+                                    </td>
+                                </tr>
+                            </c:forEach>
+                        </c:when>
+                        <c:otherwise>
+                            <tr>
+                                <td colspan="5" class="text-center"><fmt:message key="authors.no_authors" /></td>
+                            </tr>
+                        </c:otherwise>
+                    </c:choose>
+                </tbody>
+            </table>
+        </div>
+    </div>
+    
+    <!-- Add Author Modal -->
+    <div class="modal fade" id="addAuthorModal" tabindex="-1">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <form method="post" action="${pageContext.request.contextPath}/auteurs">
+                    <div class="modal-header">
+                        <h5 class="modal-title"><fmt:message key="authors.add" /></h5>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                    </div>
+                    <div class="modal-body">
+                        <input type="hidden" name="action" value="add">
+                        <div class="mb-3">
+                            <label for="nom" class="form-label"><fmt:message key="authors.lastname" /></label>
+                            <input type="text" class="form-control" id="nom" name="nom" required>
+                        </div>
+                        <div class="mb-3">
+                            <label for="prenom" class="form-label"><fmt:message key="authors.firstname" /></label>
+                            <input type="text" class="form-control" id="prenom" name="prenom" required>
+                        </div>
+                        <div class="mb-3">
+                            <label for="genre" class="form-label"><fmt:message key="authors.gender" /></label>
+                            <select class="form-select" id="genre" name="genre" required>
+                                <option value="Masculin"><fmt:message key="gender.male" /></option>
+                                <option value="Féminin"><fmt:message key="gender.female" /></option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal"><fmt:message key="common.cancel" /></button>
+                        <button type="submit" class="btn btn-primary"><fmt:message key="common.save" /></button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+    
+    <!-- Edit Author Modal -->
+    <div class="modal fade" id="editAuthorModal" tabindex="-1">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <form method="post" action="${pageContext.request.contextPath}/auteurs">
+                    <div class="modal-header">
+                        <h5 class="modal-title"><fmt:message key="authors.edit" /></h5>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                    </div>
+                    <div class="modal-body">
+                        <input type="hidden" name="action" value="update">
+                        <input type="hidden" id="editMatricule" name="matricule">
+                        <div class="mb-3">
+                            <label for="editNom" class="form-label"><fmt:message key="authors.lastname" /></label>
+                            <input type="text" class="form-control" id="editNom" name="nom" required>
+                        </div>
+                        <div class="mb-3">
+                            <label for="editPrenom" class="form-label"><fmt:message key="authors.firstname" /></label>
+                            <input type="text" class="form-control" id="editPrenom" name="prenom" required>
+                        </div>
+                        <div class="mb-3">
+                            <label for="editGenre" class="form-label"><fmt:message key="authors.gender" /></label>
+                            <select class="form-select" id="editGenre" name="genre" required>
+                                <option value="Masculin"><fmt:message key="gender.male" /></option>
+                                <option value="Féminin"><fmt:message key="gender.female" /></option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal"><fmt:message key="common.cancel" /></button>
+                        <button type="submit" class="btn btn-primary"><fmt:message key="common.save" /></button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+    
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+        function editAuthor(matricule, nom, prenom, genre) {
+            document.getElementById('editMatricule').value = matricule;
+            document.getElementById('editNom').value = nom;
+            document.getElementById('editPrenom').value = prenom;
+            document.getElementById('editGenre').value = genre;
+            new bootstrap.Modal(document.getElementById('editAuthorModal')).show();
+        }
+    </script>
+</body>
+</html>
+
+========================================
+ FILE: src/main/webapp/WEB-INF/web.xml 
+========================================
+<?xml version="1.0" encoding="UTF-8"?>
+<web-app xmlns="https://jakarta.ee/xml/ns/jakartaee"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="https://jakarta.ee/xml/ns/jakartaee
+                             https://jakarta.ee/xml/ns/jakartaee/web-app_6_0.xsd"
+         version="6.0">
+    
+    <display-name>gr1Tp1 - Book Management Application</display-name>
+    
+    <welcome-file-list>
+        <welcome-file>login</welcome-file>
+    </welcome-file-list>
+    
+    <session-config>
+        <session-timeout>30</session-timeout>
+    </session-config>
+    
+    <error-page>
+        <error-code>404</error-code>
+        <location>/WEB-INF/views/error.jsp</location>
+    </error-page>
+    
+    <error-page>
+        <error-code>403</error-code>
+        <location>/WEB-INF/views/error.jsp</location>
+    </error-page>
+    
+    <error-page>
+        <error-code>500</error-code>
+        <location>/WEB-INF/views/error.jsp</location>
+    </error-page>
+</web-app>
